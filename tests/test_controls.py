@@ -637,7 +637,7 @@ class ControlsTest(BrowserCase):
         page.evaluate("S.screen='menu';document.getElementById('menu').style.display='block';syncFullscreenUI()")
         self.assert_js(page, "document.querySelector('.mcard').getBoundingClientRect().right<=innerWidth")
         page.locator('#menu .mcard').first.tap()
-        page.wait_for_timeout(350)
+        page.locator('#sceneLoading').wait_for(state='hidden')
         page.evaluate('running=false;render(0)')
         self.assert_js(page, "S.room==='teach1'&&GLR.renderer.getContext().getError()===0&&!document.getElementById('errbox')")
         page.set_viewport_size({'width':844,'height':390})

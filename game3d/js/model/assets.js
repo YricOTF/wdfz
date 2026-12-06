@@ -13,18 +13,17 @@
 'use strict';
 
 var ASSETS={packs:{},loading:{},waiters:{},errors:{}};
-function assetNotice(text,busy){
+function assetNotice(text){
   if(typeof document==='undefined')return;
-  var box=document.getElementById('assetNotice'),message=document.getElementById('assetNoticeText'),btn=document.getElementById('assetRetry');
+  var box=document.getElementById('assetNotice'),message=document.getElementById('assetNoticeText');
   if(!box)return;
   box.hidden=!text;if(message)message.textContent=text||'';
-  if(btn)btn.disabled=!!busy;
 }
 function assetLoadFailed(lod){
   if(ASSETS.packs[lod])return;
   delete ASSETS.loading[lod];ASSETS.errors[lod]=true;
   var callbacks=ASSETS.waiters[lod]||[];delete ASSETS.waiters[lod];
-  if(!Object.keys(ASSETS.packs).length)assetNotice('模型加载失败，请检查连接后重试。',false);
+  if(!Object.keys(ASSETS.packs).length)assetNotice('模型加载失败，请检查连接后重试。');
   else if(typeof Assets!=='undefined'&&Assets.want()===lod&&typeof S!=='undefined'&&S.screen==='play'&&typeof toast==='function')
     toast('模型加载失败，继续使用已有画质');
   callbacks.forEach(function(f){try{f(null);}catch(e){setTimeout(function(){throw e;});}});
@@ -130,7 +129,8 @@ function ASSET_PACK(lod,meta,b64){
   for(i=0;i<n;i++) u8[i]=bin.charCodeAt(i);
   var d=assetUnpack(meta,u8);
   ASSETS.packs[lod]={lod:lod,meta:meta,assets:meta.assets,pos:d.pos,nrm:d.nrm,col:d.col,uv:d.uv,idx:d.idx};
-  delete ASSETS.loading[lod];delete ASSETS.errors[lod];assetNotice('',false);
+  delete ASSETS.loading[lod];delete ASSETS.errors[lod];assetNotice('');
+  if(typeof SceneLoading!=='undefined')SceneLoading.assetsReady();
   var w=ASSETS.waiters[lod]||[]; delete ASSETS.waiters[lod];           /* 只叫等这一档的：别的档先读好不能把它们的回调吃掉 */
   w.forEach(function(f){ try{ f(lod); }catch(e){ setTimeout(function(){ throw e; }); } });
 }
@@ -166,14 +166,16 @@ var Assets=(function(){
     want:want,
     load:load,
     anyReady:function(){return Object.keys(ASSETS.packs).length>0;},
-    retry:function(){
-      assetNotice('正在加载模型……',true);
+    retry:function(done){
+      assetNotice('');
       load(want(),function(lod){
-        if(lod===null)return;
-        if(typeof Engine!=='undefined'&&Engine.ready())Engine.applyQuality();
-        if(typeof S!=='undefined'&&S.screen==='menu'&&typeof captureMenuPhoto==='function'){
-          PHOTO_TRIED=false;setTimeout(captureMenuPhoto,0);
-        }
+        try{
+          if(lod===null)return;
+          if(typeof Engine!=='undefined'&&Engine.ready())Engine.applyQuality();
+          if(typeof S!=='undefined'&&S.screen==='menu'&&typeof captureMenuPhoto==='function'){
+            PHOTO_TRIED=false;setTimeout(captureMenuPhoto,0);
+          }
+        }finally{if(done)done(lod!==null);}
       });
     },
     ready:function(lod){ return !!ASSETS.packs[lod===undefined?want():lod]; },

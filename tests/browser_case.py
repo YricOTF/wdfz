@@ -66,6 +66,7 @@ class BrowserCase(unittest.TestCase):
         page = context.new_page()
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.goto(self.url, wait_until='load')
+        page.locator('#sceneLoading').wait_for(state='hidden')
         # Freeze simulation so hazards and clocks cannot interfere with input assertions.
         # The final smoke test also creates and renders a real room.
         page.evaluate("""

@@ -10,7 +10,7 @@ function onEnterRoom(id,restoring){
   spotTick();
 }
 
-var lastT=0, accum=0, running=false;
+var lastT=0, accum=0, running=false, openingScene=false;
 function frame(t){
   requestAnimationFrame(frame);
   if(!running) { lastT=t; return; }
@@ -28,6 +28,7 @@ function frame(t){
   try{ render(Math.min(dt,0.25)); }catch(e){ try{ showErr('render: '+e.message); }catch(_e){} }
 }
 function update(dt){
+  if(openingScene)return;
   PHONE.checkInterrupt();
   LESSON.checkInterrupt();
   if(S.screen!=='play') return;
@@ -249,19 +250,59 @@ function freshState(diff){
   if(!running){ running=true; lastT=0; }
 }
 var pendingAssetStart=null;
-function waitForGameAssets(start){
+function waitForGameAssets(start,failed){
   if(Assets.anyReady())return false;
-  pendingAssetStart=start;assetNotice('正在加载模型……',true);
-  Assets.load(Assets.want(),function(lod){
-    if(!pendingAssetStart)return;
-    if(Assets.anyReady()&&S.screen==='menu'){
-      var ready=pendingAssetStart;pendingAssetStart=null;ready();
-    }else if(lod===null)pendingAssetStart=null;
+  pendingAssetStart=start;
+  assetNotice('');
+  Assets.load(Assets.want(),function(){
+    if(pendingAssetStart!==start)return;
+    pendingAssetStart=null;
+    if(Assets.anyReady()&&S.screen==='menu')start();
+    else if(failed)failed();
   });
   return true;
 }
 var Game={
-  start:function(diff){
+  enterFromMenu:function(diff){
+    if(S.screen!=='menu')return;
+    var prompt=Assets.anyReady()?(diff?'正在准备新一局……':'正在读取存档……'):null;
+    if(!SceneLoading.begin(prompt))return;
+    openingScene=true;
+    SFX.resume();
+    function failed(){
+      openingScene=false;
+      SceneLoading.hide();
+    }
+    function sceneReady(onReveal){
+      SceneLoading.sceneBuilt();
+      render(0);
+      SceneLoading.finish(function(){
+        openingScene=false;
+        lastT=performance.now();accum=0;
+        if(onReveal)onReveal();
+      });
+    }
+    function loadScene(){
+      SceneLoading.assetsReady();
+      // 先让载入画面有一帧上屏，再构建场景和绘制首帧。
+      requestAnimationFrame(function(){setTimeout(buildScene,0);});
+    }
+    function buildScene(){
+      try{
+        var result=diff?Game.start(diff,sceneReady):Game.continue_(sceneReady);
+        if(result===false)failed();
+      }catch(e){failed();showErr('载入场景: '+e.message);}
+    }
+    if(!waitForGameAssets(loadScene,failed))loadScene();
+  },
+  retryAssets:function(){
+    if(!SceneLoading.begin())return;
+    Assets.retry(function(ready){
+      if(ready)SceneLoading.finish();
+      else SceneLoading.hide();
+    });
+  },
+  start:function(diff,sceneReady){
     if(waitForGameAssets(function(){Game.start(diff);}))return;
     try{
     freshState(diff);
@@ -269,29 +310,36 @@ var Game={
     var R1=INTERIORS['teach1'];
     /* 淡入要等一会儿：这段时间里人还算站在北门，会被当成"去过北门"。先把人放到座位上。 */
     S.mode='in'; S.room='teach1'; S.x=R1.ox+48.5*9; S.y=R1.oy+6.5*9; S.seated=true;
-    enterRoom('teach1',{x:S.x, y:S.y, ang:-PI/2, seated:true});
-    syncCamera(0);
+    var seat={x:S.x,y:S.y,ang:-PI/2,seated:true};
     clearIntroTimers();
+    if(sceneReady)doEnterRoom('teach1',seat);
+    else enterRoom('teach1',seat);
+    syncCamera(0);
     var firstTime=false;
     try{ firstTime=!proSeen(); }catch(e){}
-    if(firstTime){
-      setTimeout(function(){ try{ proShow(); }catch(e){} },320);
-    }else{
-      try{ VisualState.worldNorm=0; }catch(e){}      /* 老玩家直接进里世界，没有"正常世界"那一段 */
-      setTimeout(function(){ try{ os('我：今天和昨天没有什么不一样。每一天，都和昨天没有什么不一样。',4.0); }catch(e){} },2400);
-      introT1=setTimeout(function(){ os('我：兜里有一张学生证。照片上的人我不认识，可是班号、学号，都是我的。',4.8); },6800);
-      os('我：第四节。我坐在自己的位子上——至少，名牌上写的是我的名字。',4.8);
+    function intro(){
+      if(firstTime){
+        setTimeout(function(){ try{ proShow(); }catch(e){} },320);
+      }else{
+        try{ VisualState.worldNorm=0; }catch(e){}      /* 老玩家直接进里世界，没有"正常世界"那一段 */
+        setTimeout(function(){ try{ os('我：今天和昨天没有什么不一样。每一天，都和昨天没有什么不一样。',4.0); }catch(e){} },2400);
+        introT1=setTimeout(function(){ os('我：兜里有一张学生证。照片上的人我不认识，可是班号、学号，都是我的。',4.8); },6800);
+        os('我：第四节。我坐在自己的位子上——至少，名牌上写的是我的名字。',4.8);
+      }
     }
-    SFX.resume();
+    if(sceneReady){
+      if(firstTime)proShow();
+      sceneReady(firstTime?null:intro);
+    }else{intro();SFX.resume();}
     /* 开局先把死亡演出、结局过场要用的着色器编好（第一次进场景、前情提要的时候顿一下，不在死的那一刻顿） */
     setTimeout(function(){ try{ DeathCG.warm(); }catch(e){} },700);
     setTimeout(function(){ try{ if(running&&typeof cupMats==='function') cupMats(); }catch(e){} },12000);   /* 清华水杯的油画：游戏跑起来以后再画（约几十毫秒），第一次见到杯子时不用现画 */
-    }catch(e){ try{ showErr('Game.start: '+e.message); }catch(_e){} }
+    }catch(e){ try{ showErr('Game.start: '+e.message); }catch(_e){} return false; }
   },
-  continue_:function(){
+  continue_:function(sceneReady){
     if(waitForGameAssets(function(){Game.continue_();}))return;
     var d=loadGame();
-    if(!d){ toast('没有存档'); return; }
+    if(!d){ toast('没有存档'); return false; }
     clearIntroTimers();
     freshState(d.diff);
     applySave(d);
@@ -308,13 +356,17 @@ var Game={
       }catch(e){}
       if(AN.id==='roster'&&!AN.data.done&&Number.isFinite(d.anChoiceMs)) useRoster(d.anChoiceMs);
     }
-    if(S.mode==='in'&&S.room) enterRoom(S.room,{x:S.x,y:S.y,ang:S.ang,seated:S.seated,spiral:d.spiral,restoreVisit:true},restoreAnomalyFX);
-    else { S.mode='out'; S.room=null; enterWorldOut(); syncCamera(0); restoreAnomalyFX(); }
+    if(S.mode==='in'&&S.room){
+      var spawn={x:S.x,y:S.y,ang:S.ang,seated:S.seated,spiral:d.spiral,restoreVisit:true};
+      if(sceneReady){doEnterRoom(S.room,spawn);syncCamera(0);restoreAnomalyFX();}
+      else enterRoom(S.room,spawn,restoreAnomalyFX);
+    }else{ S.mode='out'; S.room=null; enterWorldOut(); syncCamera(0); restoreAnomalyFX(); }
     setTimeout(function(){ try{ DeathCG.warm(); }catch(e){} },700);
     setTimeout(function(){ try{ if(running&&typeof cupMats==='function') cupMats(); }catch(e){} },12000);   /* 清华水杯的油画：游戏跑起来以后再画（约几十毫秒），第一次见到杯子时不用现画 */
     var _tel2=document.getElementById('talent'); if(_tel2) _tel2._set=false;
     var _hot2=document.getElementById('hot'); if(_hot2) _hot2._sig='';
-    SFX.resume();
+    if(sceneReady)sceneReady();
+    else SFX.resume();
   },
   pause:function(){
     try{ paintSet(); }catch(e){}
@@ -453,5 +505,13 @@ function boot(){
   requestAnimationFrame(frame);
   setTimeout(captureMenuPhoto,420);               /* 先让菜单画出来，再拍那张照片 */
 }
-if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot);
-else boot();
+function loadToMenu(){
+  try{
+    boot();
+    if(!Assets.anyReady()){SceneLoading.hide();return;}
+    SceneLoading.sceneBuilt();
+    SceneLoading.finish();
+  }catch(e){SceneLoading.hide();throw e;}
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',loadToMenu);
+else loadToMenu();

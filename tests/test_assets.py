@@ -21,6 +21,40 @@ class AssetLoadingTest(BrowserCase):
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         return context, page
 
+    def test_liquid_loading_waits_for_assets_and_the_first_scene_frame(self):
+        context, page = self.new_menu(0)
+        pending = []
+        context.route('**/game3d/assets/models_l3.js', lambda route: pending.append(route))
+        page.goto(self.url, wait_until='commit')
+        overlay = page.locator('#sceneLoading')
+        overlay.wait_for(state='visible')
+        page.wait_for_function("ASSETS.loading[3]")
+        self.assertEqual(overlay.get_attribute('data-phase'), '1')
+        self.assertEqual(overlay.inner_text().strip(), '正在加载模型……')
+        self.assertEqual(len(pending), 1)
+        pending[0].continue_()
+        overlay.wait_for(state='hidden')
+
+        page.evaluate("""window.loadingPhases=[];
+            window.sceneDrawn=false;
+            var draw=Engine.draw;
+            Engine.draw=function(){
+                draw.apply(this,arguments);
+                if(GLR.roomMesh)sceneDrawn=true;
+            };
+            var overlay=document.getElementById('sceneLoading');
+            const label=overlay.querySelector('[role="status"]');
+            new MutationObserver(function(){
+                loadingPhases.push([Number(overlay.dataset.phase),openingScene,sceneDrawn,label.textContent]);
+            }).observe(overlay,{attributeFilter:['data-phase']});""")
+        page.locator('#menu .mcard').first.click()
+        overlay.wait_for(state='hidden')
+        self.assertEqual(page.evaluate('loadingPhases.map(entry=>entry[0])'), [1, 2, 3, 4, 5])
+        self.assertEqual(page.evaluate('loadingPhases.map(entry=>entry[3])'),
+                         ['正在准备新一局……', '正在搭建场景……', '正在绘制画面……', '即将进入……', '即将进入……'])
+        self.assert_js(page, "loadingPhases[3][1]&&loadingPhases[3][2]")
+        self.assert_js(page, "S.screen==='play'&&!openingScene&&GLR.roomMesh.userData.roomId==='teach1'")
+
     def test_touch_settings_without_quality_boot_the_selected_model_pack(self):
         context = self.browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
         self.contexts.append(context)

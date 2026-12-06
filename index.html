@@ -15,6 +15,10 @@
 <link rel="stylesheet" href="game3d/css/ui.css">
 </head>
 <body>
+<div id="sceneLoading" hidden>
+  <div class="loading-liquid" aria-hidden="true"><canvas id="loadingFront" width="1200" height="100"></canvas></div>
+  <p role="status">正在加载模型……</p>
+</div>
 <canvas id="cv" tabindex="0" aria-label="3D 游戏画面，可拖动转动视角"></canvas>
 <button id="fullscreen-toggle" class="screen-control" type="button" onclick="goFullscreen()" aria-pressed="false">进入全屏</button>
 <div id="lookhint" hidden>点击画面恢复鼠标环视 · 按住拖动也可转向</div>
@@ -139,19 +143,19 @@
     <div class="mschool">武汉大学附属中学</div>
     <div class="mhook">下课铃响了。<br>没有人站起来。<br>他们都在等你先走。</div>
     <div class="mcards">
-      <button class="mcard" onclick="Game.start('easy')">
+      <button class="mcard" onclick="Game.enterFromMenu('easy')">
         <em>01</em><span><b>预知梦</b><i>第一天死去，你会在座位上惊醒（三次）</i></span><u>→</u>
       </button>
-      <button class="mcard" onclick="Game.start('hard')">
+      <button class="mcard" onclick="Game.enterFromMenu('hard')">
         <em>02</em><span><b>梦魇</b><i>没有第二次。每个选择都有代价</i></span><u>→</u>
       </button>
-      <button class="mcard" id="btncont" onclick="Game.continue_()" style="display:none">
+      <button class="mcard" id="btncont" onclick="Game.enterFromMenu()" style="display:none">
         <em>03</em><span><b>继续上次</b><i>读取最近的存档</i></span><u>→</u>
       </button>
     </div>
     <div class="mends" id="mends" style="display:none"></div>
     <div class="mios" id="mios">此浏览器不支持网页全屏。iPhone 可通过「分享 → 添加到主屏幕」，再从主屏幕图标打开。</div>
-    <div id="assetNotice" role="status" aria-live="polite" hidden><span id="assetNoticeText"></span><button id="assetRetry" type="button" onclick="Assets.retry()">重试</button></div>
+    <div id="assetNotice" role="status" aria-live="polite" hidden><span id="assetNoticeText"></span><button id="assetRetry" type="button" onclick="Game.retryAssets()">重试</button></div>
     <div class="mctl">
       <label>画面 <select id="mq" onchange="Settings.q(+this.value)">
         <option value="0">流畅</option><option value="1" selected>均衡</option><option value="2">精细</option><option value="3">超精细</option><option value="4">真实</option></select></label>
@@ -281,6 +285,7 @@
   <button type="button" class="tbtn" id="tPause" aria-label="暂停"></button></div>
 </div>
 
+<script src="game3d/js/scene-loading.js"></script>
 <script src="game3d/lib/three.min.js"></script>
 <script src="game3d/js/core.js"></script>
 <script src="game3d/js/map.js"></script>

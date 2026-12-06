@@ -15,7 +15,7 @@ function devInputBlocked(){
   return typeof DEV!=='undefined'&&DEV.on&&(DEV.freeze||!!DEV.drag);
 }
 function playerInputAllowed(){
-  return S.screen==='play'&&!S.dead&&!PAUSE.on&&!UI.anyOpen()&&
+  return S.screen==='play'&&!openingScene&&!S.dead&&!PAUSE.on&&!UI.anyOpen()&&
     !(typeof PRO!=='undefined'&&PRO.on)&&!(typeof PC!=='undefined'&&PC.on)&&!(typeof PHONE!=='undefined'&&PHONE.on)&&
     !(typeof LESSON!=='undefined'&&LESSON.on)&&!devInputBlocked()&&!(S.intro>0);
 }
@@ -191,6 +191,7 @@ function initInput(){
     else if(INPUT.lookType!=='touch'&&INPUT.lookType!=='pen'&&INPUT.stickId===null)useMouseInput();
   },{capture:true,passive:true});
   window.addEventListener('keydown',function(e){
+    if(openingScene)return;
     var k=physicalKey(e);
     var editing=e.target.matches('input,select,textarea,[contenteditable="true"]');
     if(e.key==='F2'&&(!editing||DEV.on)){e.preventDefault();if(!e.repeat&&typeof Dev!=='undefined')Dev.toggle();return;}
